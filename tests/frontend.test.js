@@ -28,16 +28,16 @@ test('client calculates correct 3-of-4 yellow and 4-of-4 green summary cards', (
   const { state, markKey, addDays, localToday, slotsFor, renderSummary, renderSchedule, element } = appHarness();
   const date = addDays(localToday(), 3);
   const slot = slotsFor(date)[0];
-  state.activeGroup = 'friends';
-  state.loaded.add('friends');
-  state.groups.friends.marks[markKey(date, slot, 'Trevor')] = true;
-  state.groups.friends.marks[markKey(date, slot, 'Gavin')] = true;
-  state.groups.friends.marks[markKey(date, slot, 'Blake')] = true;
+  state.activeGroup = 'the-boys';
+  state.loaded.add('the-boys');
+  state.groups['the-boys'].marks[markKey(date, slot, 'Trevor')] = true;
+  state.groups['the-boys'].marks[markKey(date, slot, 'Gavin')] = true;
+  state.groups['the-boys'].marks[markKey(date, slot, 'Blake')] = true;
   renderSummary();
   assert.match(element('summaryContent').innerHTML, /summary-card/);
   assert.match(element('summaryContent').innerHTML, /3 OF 4/);
   assert.doesNotMatch(element('summaryContent').innerHTML, /summary-card all/);
-  state.groups.friends.marks[markKey(date, slot, 'Aaron')] = true;
+  state.groups['the-boys'].marks[markKey(date, slot, 'Aaron')] = true;
   renderSummary();
   assert.match(element('summaryContent').innerHTML, /summary-card all/);
   assert.match(element('summaryContent').innerHTML, /4 OF 4/);
@@ -50,36 +50,36 @@ test('client calculates correct 3-of-4 yellow and 4-of-4 green summary cards', (
 
 test('small group opens by default and all three groups have their own four members', () => {
   const { state, renderSchedule, element, thresholdFor } = appHarness();
-  assert.equal(state.activeGroup, 'small');
-  assert.deepEqual(Array.from(state.groups.small.members), ['Hartmans', 'Bowsers', 'Mitchells', 'Andersons']);
-  assert.deepEqual(Array.from(state.groups.girls.members), ['Sophie', 'Hannah', 'Kate', 'Maddie']);
-  assert.deepEqual(Array.from(state.groups.friends.members), ['Trevor', 'Gavin', 'Blake', 'Aaron']);
-  state.loaded.add('small');
+  assert.equal(state.activeGroup, 'small-group');
+  assert.deepEqual(Array.from(state.groups['small-group'].members), ['Hartmans', 'Bowsers', 'Mitchells', 'Andersons']);
+  assert.deepEqual(Array.from(state.groups['the-girls'].members), ['Sophie', 'Hannah', 'Kate', 'Maddie']);
+  assert.deepEqual(Array.from(state.groups['the-boys'].members), ['Trevor', 'Gavin', 'Blake', 'Aaron']);
+  state.loaded.add('small-group');
   renderSchedule();
   assert.match(element('scheduleContent').innerHTML, /data-member="Hartmans"/);
   assert.match(element('scheduleContent').innerHTML, /data-member="Andersons"/);
-  state.activeGroup = 'girls';
-  state.loaded.add('girls');
+  state.activeGroup = 'the-girls';
+  state.loaded.add('the-girls');
   renderSchedule();
   assert.match(element('scheduleContent').innerHTML, /data-member="Sophie"/);
   assert.match(element('scheduleContent').innerHTML, /data-member="Maddie"/);
   assert.doesNotMatch(element('scheduleContent').innerHTML, /data-member="Hartmans"/);
   assert.equal(thresholdFor(['Alice', 'Bob', 'Casey', 'Devon']), 3);
   assert.equal(thresholdFor(['Alice', 'Bob', 'Casey']), 3);
-  assert.equal(appHarness('?group=friends').state.activeGroup, 'friends');
-  assert.equal(appHarness('?group=girls').state.activeGroup, 'girls');
-  assert.equal(appHarness('?group=invalid').state.activeGroup, 'small');
+  assert.equal(appHarness('?group=the-boys').state.activeGroup, 'the-boys');
+  assert.equal(appHarness('?group=the-girls').state.activeGroup, 'the-girls');
+  assert.equal(appHarness('?group=invalid').state.activeGroup, 'small-group');
 });
 
 
 test('single tap adds an X, second tap clears it without a login', async () => {
   const { state, toggleMark, markKey } = appHarness();
   state.mode = 'local';
-  state.activeGroup = 'friends';
-  state.loaded.add('friends');
+  state.activeGroup = 'the-boys';
+  state.loaded.add('the-boys');
   const mark = { dataset: { date: '2026-11-14', slot: 'Morning', member: 'Trevor' } };
   await toggleMark(mark);
-  assert.equal(state.groups.friends.marks[markKey('2026-11-14', 'Morning', 'Trevor')], true);
+  assert.equal(state.groups['the-boys'].marks[markKey('2026-11-14', 'Morning', 'Trevor')], true);
   await toggleMark(mark);
-  assert.equal(state.groups.friends.marks[markKey('2026-11-14', 'Morning', 'Trevor')], undefined);
+  assert.equal(state.groups['the-boys'].marks[markKey('2026-11-14', 'Morning', 'Trevor')], undefined);
 });

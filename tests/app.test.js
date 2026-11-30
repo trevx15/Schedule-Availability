@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { FIRST_DATE, GROUPS, validAvailabilityDate, slotsOn, validPerson, markKey } from '../lib/core.js';
+import { FIRST_DATE, GROUPS, validGroup, validAvailabilityDate, slotsOn, validPerson, markKey } from '../lib/core.js';
 import { isCloudReady, getGroupData } from '../lib/server.js';
 import * as statusApi from '../api/status.js';
 import * as groupApi from '../api/group.js';
@@ -58,10 +58,18 @@ function fakeRedis() {
 
 test('calendar rules preserve the original spreadsheet', () => {
   assert.equal(FIRST_DATE, '2026-11-14');
-  assert.deepEqual(GROUPS.friends.defaults, ['Trevor', 'Gavin', 'Blake', 'Aaron']);
-  assert.equal(GROUPS.friends.label, 'The Boys');
-  assert.deepEqual(GROUPS.small.defaults, ['Hartmans', 'Bowsers', 'Mitchells', 'Andersons']);
-  assert.deepEqual(GROUPS.girls.defaults, ['Sophie', 'Hannah', 'Kate', 'Maddie']);
+  assert.deepEqual(GROUPS['the-boys'].defaults, ['Trevor', 'Gavin', 'Blake', 'Aaron']);
+  assert.equal(GROUPS['the-boys'].label, 'The Boys');
+  assert.equal(GROUPS['small-group'].label, 'Small Group');
+  assert.equal(GROUPS['the-girls'].label, 'The Girls');
+  assert.deepEqual(Object.keys(GROUPS), ['the-boys', 'small-group', 'the-girls']);
+  for (const id of Object.keys(GROUPS)) {
+    assert.equal(validGroup(id), true);
+    assert.equal(GROUPS[id].id, id);
+  }
+  for (const legacy of ['friends', 'small', 'girls']) assert.equal(validGroup(legacy), false);
+  assert.deepEqual(GROUPS['small-group'].defaults, ['Hartmans', 'Bowsers', 'Mitchells', 'Andersons']);
+  assert.deepEqual(GROUPS['the-girls'].defaults, ['Sophie', 'Hannah', 'Kate', 'Maddie']);
   assert.deepEqual(slotsOn('2026-11-14'), ['Morning', 'Afternoon', 'Evening']);
   assert.deepEqual(slotsOn('2026-11-15'), ['Morning', 'Afternoon', 'Evening']);
   assert.deepEqual(slotsOn('2026-11-16'), ['Evening']);
@@ -82,7 +90,7 @@ test('without a database, the website is a no-account local preview', async () =
   assert.equal(isCloudReady(), false);
   const response = await statusApi.GET();
   assert.deepEqual(await response.json(), { mode: 'local' });
-  assert.equal((await groupApi.GET(request('/api/group?group=friends'))).status, 503);
+  assert.equal((await groupApi.GET(request('/api/group?group=the-boys'))).status, 503);
 });
 
 test('any visitor can read and edit all three separate groups without login or password', async () => {
@@ -96,63 +104,63 @@ test('any visitor can read and edit all three separate groups without login or p
     assert.deepEqual(await (await statusApi.GET()).json(), { mode: 'cloud' });
 
     // No cookies, usernames, headers, site passwords, or authorization screens.
-    const friendResponse = await groupApi.GET(request('/api/group?group=friends'));
-    assert.equal(friendResponse.status, 200);
-    const initial = await friendResponse.json();
-    assert.deepEqual(initial.members, GROUPS.friends.defaults);
+    const boysResponse = await groupApi.GET(request('/api/group?group=the-boys'));
+    assert.equal(boysResponse.status, 200);
+    const initial = await boysResponse.json();
+    assert.deepEqual(initial.members, GROUPS['the-boys'].defaults);
     assert.deepEqual(initial.marks, {});
-    const smallResponse = await groupApi.GET(request('/api/group?group=small'));
+    const smallResponse = await groupApi.GET(request('/api/group?group=small-group'));
     assert.equal(smallResponse.status, 200);
-    assert.deepEqual((await smallResponse.json()).members, GROUPS.small.defaults);
-    const girlsResponse = await groupApi.GET(request('/api/group?group=girls'));
+    assert.deepEqual((await smallResponse.json()).members, GROUPS['small-group'].defaults);
+    const girlsResponse = await groupApi.GET(request('/api/group?group=the-girls'));
     assert.equal(girlsResponse.status, 200);
-    assert.deepEqual((await girlsResponse.json()).members, GROUPS.girls.defaults);
+    assert.deepEqual((await girlsResponse.json()).members, GROUPS['the-girls'].defaults);
 
     let response = await markApi.POST(request('/api/mark', 'POST', {
-      group: 'friends', date: '2026-11-14', slot: 'Morning', member: 'Trevor', available: true
+      group: 'the-boys', date: '2026-11-14', slot: 'Morning', member: 'Trevor', available: true
     }));
     assert.equal(response.status, 200);
-    assert.equal((await getGroupData('friends')).marks['2026-11-14|Morning|Trevor'], true);
+    assert.equal((await getGroupData('the-boys')).marks['2026-11-14|Morning|Trevor'], true);
     // A different visitor can clear the X (same request, no login).
     response = await markApi.POST(request('/api/mark', 'POST', {
-      group: 'friends', date: '2026-11-14', slot: 'Morning', member: 'Trevor', available: false
+      group: 'the-boys', date: '2026-11-14', slot: 'Morning', member: 'Trevor', available: false
     }));
     assert.equal(response.status, 200);
-    assert.equal((await getGroupData('friends')).marks['2026-11-14|Morning|Trevor'], undefined);
+    assert.equal((await getGroupData('the-boys')).marks['2026-11-14|Morning|Trevor'], undefined);
 
     const invalid = await markApi.POST(request('/api/mark', 'POST', {
-      group: 'friends', date: '2026-11-16', slot: 'Morning', member: 'Trevor', available: true
+      group: 'the-boys', date: '2026-11-16', slot: 'Morning', member: 'Trevor', available: true
     }));
     assert.equal(invalid.status, 400);
     assert.equal((await memberApi.POST(request('/api/member', 'POST', {
-      group: 'friends', name: 'Trevor', action: 'remove'
+      group: 'the-boys', name: 'Trevor', action: 'remove'
     }))).status, 400);
 
     const added = await memberApi.POST(request('/api/member', 'POST', {
-      group: 'small', name: 'Alex', action: 'add'
+      group: 'small-group', name: 'Alex', action: 'add'
     }));
     assert.equal(added.status, 200);
-    assert.deepEqual((await added.json()).members, [...GROUPS.small.defaults, 'Alex']);
+    assert.deepEqual((await added.json()).members, [...GROUPS['small-group'].defaults, 'Alex']);
     const duplicate = await memberApi.POST(request('/api/member', 'POST', {
-      group: 'small', name: 'alex', action: 'add'
+      group: 'small-group', name: 'alex', action: 'add'
     }));
     assert.equal(duplicate.status, 409);
 
     assert.equal((await markApi.POST(request('/api/mark', 'POST', {
-      group: 'small', date: '2026-11-14', slot: 'Evening', member: 'Alex', available: true
+      group: 'small-group', date: '2026-11-14', slot: 'Evening', member: 'Alex', available: true
     }))).status, 200);
-    assert.equal((await getGroupData('small')).marks['2026-11-14|Evening|Alex'], true);
-    assert.equal((await getGroupData('friends')).marks['2026-11-14|Evening|Alex'], undefined);
+    assert.equal((await getGroupData('small-group')).marks['2026-11-14|Evening|Alex'], true);
+    assert.equal((await getGroupData('the-boys')).marks['2026-11-14|Evening|Alex'], undefined);
     assert.equal((await memberApi.POST(request('/api/member', 'POST', {
-      group: 'small', name: 'Alex', action: 'remove'
+      group: 'small-group', name: 'Alex', action: 'remove'
     }))).status, 200);
-    assert.deepEqual((await getGroupData('small')).marks, {});
+    assert.deepEqual((await getGroupData('small-group')).marks, {});
     assert.equal((await markApi.POST(request('/api/mark', 'POST', {
-      group: 'girls', date: '2026-11-14', slot: 'Evening', member: 'Sophie', available: true
+      group: 'the-girls', date: '2026-11-14', slot: 'Evening', member: 'Sophie', available: true
     }))).status, 200);
-    assert.equal((await getGroupData('girls')).marks['2026-11-14|Evening|Sophie'], true);
-    assert.equal((await getGroupData('friends')).marks['2026-11-14|Evening|Sophie'], undefined);
-    assert.equal((await getGroupData('small')).marks['2026-11-14|Evening|Sophie'], undefined);
+    assert.equal((await getGroupData('the-girls')).marks['2026-11-14|Evening|Sophie'], true);
+    assert.equal((await getGroupData('the-boys')).marks['2026-11-14|Evening|Sophie'], undefined);
+    assert.equal((await getGroupData('small-group')).marks['2026-11-14|Evening|Sophie'], undefined);
     assert.ok(mock.commands.length > 8);
   } finally {
     globalThis.fetch = oldFetch;

@@ -11,6 +11,15 @@ Anyone who opens the site can see **all three groups** and can update anybody's 
 
 The **People** menu supports additional members (up to 24 per group).
 
+### Internal group IDs
+
+The API, share links, and Redis keys use URL-friendly IDs matching the tab names:
+- **Small Group:** `small-group` (default; no `?group` needed)
+- **The Boys:** `the-boys` (share link: `?group=the-boys`)
+- **The Girls:** `the-girls` (share link: `?group=the-girls`)
+
+Redis uses `common-time:v2:<group-id>:members` and `common-time:v2:<group-id>:marks`. Previous group IDs and availability data are not migrated. Old links using `?group=friends` or `?group=girls` no longer select those groups; reshare links after deploying.
+
 Switch groups from the menu at the top of the page. The top section of each group shows matching time slots; the editable schedule is just below it.
 
 ## Original spreadsheet rules

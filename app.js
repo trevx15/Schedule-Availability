@@ -1,10 +1,10 @@
 const FIRST_DATE = '2026-11-14';
 const GROUPS = {
-  friends: { label: 'The Boys', defaults: ['Trevor', 'Gavin', 'Blake', 'Aaron'], descriptor: 'Your original four-person schedule' },
-  small: { label: 'Small Group', defaults: ['Hartmans', 'Bowsers', 'Mitchells', 'Andersons'], descriptor: 'Plan a time to get together' },
-  girls: { label: 'The Girls', defaults: ['Sophie', 'Hannah', 'Kate', 'Maddie'], descriptor: 'Plan a time to get together' }
+  'the-boys': { label: 'The Boys', defaults: ['Trevor', 'Gavin', 'Blake', 'Aaron'], descriptor: 'Your original four-person schedule' },
+  'small-group': { label: 'Small Group', defaults: ['Hartmans', 'Bowsers', 'Mitchells', 'Andersons'], descriptor: 'Plan a time to get together' },
+  'the-girls': { label: 'The Girls', defaults: ['Sophie', 'Hannah', 'Kate', 'Maddie'], descriptor: 'Plan a time to get together' }
 };
-const STORAGE_PREFIX = 'common-time:v1:demo:';
+const STORAGE_PREFIX = 'common-time:v2:demo:';
 const DATE_FORMAT = new Intl.DateTimeFormat('en-US', { month: 'short', day: 'numeric', timeZone: 'UTC' });
 const DAY_FORMAT = new Intl.DateTimeFormat('en-US', { weekday: 'long', timeZone: 'UTC' });
 const DATE_FULL = new Intl.DateTimeFormat('en-US', { weekday: 'short', month: 'short', day: 'numeric', timeZone: 'UTC' });
@@ -14,7 +14,7 @@ const $ = (id) => document.getElementById(id);
 const requestedGroup = new URLSearchParams(window.location.search).get('group');
 const state = {
   mode: 'checking',
-  activeGroup: Object.hasOwn(GROUPS, requestedGroup) ? requestedGroup : 'small',
+  activeGroup: Object.hasOwn(GROUPS, requestedGroup) ? requestedGroup : 'small-group',
   groups: Object.fromEntries(Object.keys(GROUPS).map(id => [id, emptyGroup(id)])),
   loaded: new Set(),
   viewStart: initialWeekStart(),
@@ -160,9 +160,9 @@ function renderHead() {
   const data = getData();
   const group = GROUPS[state.activeGroup];
   $('eyebrowLabel').textContent = `${group.label.toUpperCase()} AVAILABILITY`;
-  $('pageTitle').innerHTML = state.activeGroup === 'small'
+  $('pageTitle').innerHTML = state.activeGroup === 'small-group'
     ? 'Find a time <em>for your group.</em>'
-    : state.activeGroup === 'girls' ? 'Make time <em>for the girls.</em>' : 'Find your <em>common time.</em>';
+    : state.activeGroup === 'the-girls' ? 'Make time <em>for the girls.</em>' : 'Find your <em>common time.</em>';
   $('pageSubtitle').textContent = 'A simpler way to find a time that works for everyone. Just tap a square to add or remove your X.';
   $('memberAvatars').innerHTML = data.members.slice(0, 5).map((name) => `<span class="avatar" title="${escapeHTML(name)}">${escapeHTML(initials(name))}</span>`).join('');
   $('groupDetails').textContent = `${data.members.length} ${data.members.length === 1 ? 'person' : 'people'} • ${group.label}`;
@@ -333,7 +333,7 @@ async function changeGroup(group) {
   state.activeGroup = group;
   state.showAllSummary = false;
   const url = new URL(location.href);
-  if (group === 'small') url.searchParams.delete('group');
+  if (group === 'small-group') url.searchParams.delete('group');
   else url.searchParams.set('group', group);
   history.replaceState({}, '', url.pathname + url.search + url.hash);
   render();
@@ -438,7 +438,7 @@ function bindControls() {
   });
   $('shareButton').addEventListener('click', async () => {
     const url = new URL(location.href);
-    if (state.activeGroup === 'small') url.searchParams.delete('group');
+    if (state.activeGroup === 'small-group') url.searchParams.delete('group');
     else url.searchParams.set('group', state.activeGroup);
     try {
       await navigator.clipboard.writeText(url.toString());

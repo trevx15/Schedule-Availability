@@ -1,0 +1,78 @@
+# Common Time — open shared availability website
+
+A **mobile-friendly Vercel site** for two schedules, with **no user accounts, login screens, or website passwords**.
+Anyone who opens the site can see **both groups** and can update anybody's availability. Use it with a trusted, small group; it is **not private or access-controlled**.
+
+## Groups
+
+- **Friends:** Trevor, Gavin, Blake, Aaron (preloaded).
+- **Small Group:** starts empty; click **People** to add its members (up to 24 people per group).
+
+Switch groups from the menu at the top of the page. The top section of each group shows matching time slots; the editable schedule is just below it.
+
+## Original spreadsheet rules
+
+- Start date: **Saturday, November 14, 2026**. The initial view opens on the current Saturday-based week (or the original start week if earlier), with back/forward and more weeks available.
+- Weekdays: **Evening**. Saturday and Sunday: **Morning, Afternoon, Evening**.
+- Tap a person's date/time cell to add **X**; tap again to remove it. Blank is unavailable.
+- **Friends:** matching slots for **3/4 or 4/4** availability; **yellow = 3**, **green = 4**.
+- **Small Group:** matching slots when all or all but one person is free (for groups of four or more; for smaller groups, everyone must be free). Yellow = not everyone, green = everyone.
+- Tap a summary card to jump to the relevant schedule row.
+- Swipe horizontally for groups with many people on small screens.
+
+## Run locally
+
+1. Install Node.js 20 or newer.
+2. From this project's folder, run:
+
+   ```bash
+   npm run dev
+   ```
+
+3. Open <http://localhost:3000>.
+
+Without database credentials, this runs in **preview mode**. Marks and added members are saved only in the browser's localStorage; **different devices do not sync in preview mode**. The app displays a visible warning to avoid confusion. There are **no npm dependencies**.
+
+## Deploy to Vercel with shared live data
+
+1. Create a **new GitHub repository** and upload the unzipped files **at the repository root** (not nested in another folder).
+2. In [Vercel](https://vercel.com/), select **Add New → Project**, import that repository, and deploy. Keep the project as a plain static site with serverless functions; it doesn't need a framework or build command.
+3. In your Vercel project's **Storage / Marketplace**, create and connect an **Upstash Redis** database. Connect it to this Vercel project.
+4. Verify that Vercel has created server-side environment variables named:
+   - `UPSTASH_REDIS_REST_URL`
+   - `UPSTASH_REDIS_REST_TOKEN`
+
+   If the integration supplies `KV_REST_API_URL` and `KV_REST_API_TOKEN`, the website also recognizes those. If none are added automatically, copy the REST URL/token from Upstash into **Vercel → Project Settings → Environment Variables**. **Never put these values into app.js or any public files.**
+5. **Redeploy** to apply the environment variables. Open your Vercel URL. The yellow preview warning should be gone and group marks will sync between devices (refresh immediately, or wait for the ~25-second refresh while the page is open).
+6. Tap **Share** to copy the link; **no sign-in, PIN, group code, or password** is needed by visitors.
+
+The database REST token is a private technical credential that your Vercel server functions use to store changes. Site visitors never see or enter it. Vercel and Upstash have free or entry-level tiers, but check their current terms and limits.
+
+## Important note about open access
+
+- Anyone who learns the URL can read **both** groups and can toggle **anyone's** X, add names, or remove non-original names. This is intentional; there is no identity verification.
+- **Do not enter sensitive personal information.** 'Noindex' is requested of search engines but does **not** prevent someone from visiting or sharing the link.
+- If you later want read-only visitors or per-person editing, add an access-control system separately.
+- There is no connection to Google Sheets; this is a standalone website with its own database.
+
+## Edit the design or schedule
+
+- `index.html`: headings, menu, and layout.
+- `styles.css`: desktop and mobile styling.
+- `app.js`: interactive calendar, summary, and refresh.
+- `lib/core.js`: dates, built-in group names, validation.
+- `lib/server.js`: server-only Redis access, member and X storage.
+- `api/status.js`, `api/group.js`, `api/mark.js`, `api/member.js`: Vercel functions.
+- `.env.example`: sample database variable names.
+- `scripts/preview-server.mjs`: local preview server.
+
+## Tests
+
+```bash
+npm test
+```
+
+Vercel functions and Redis documentation:
+- https://vercel.com/docs/functions/runtimes/node-js
+- https://vercel.com/docs/redis
+- https://upstash.com/docs/redis/features/restapi

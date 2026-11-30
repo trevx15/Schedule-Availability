@@ -1,0 +1,9 @@
+{
+  "name": "Common Time - Group Availability",
+  "short_name": "Common Time",
+  "start_url": "/",
+  "display": "standalone",
+  "background_color": "#f7f9f5",
+  "theme_color": "#285b49",
+  "icons": [{"src":"/favicon.svg","type":"image/svg+xml","sizes":"any"}]
+}

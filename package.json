@@ -1,0 +1,12 @@
+{
+  "name": "availability-hub",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "description": "Mobile-friendly shared availability planner for two groups, deployable to Vercel",
+  "scripts": {
+    "dev": "node scripts/preview-server.mjs",
+    "test": "node --test tests/*.test.js"
+  },
+  "engines": { "node": ">=20" }
+}

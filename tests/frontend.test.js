@@ -3,7 +3,7 @@ import test from 'node:test';
 import { readFileSync } from 'node:fs';
 import vm from 'node:vm';
 
-function appHarness() {
+function appHarness(search = '') {
   const content = readFileSync(new URL('../app.js', import.meta.url), 'utf8');
   const elements = new Map();
   const element = (id) => {
@@ -12,7 +12,7 @@ function appHarness() {
   };
   const context = vm.createContext({
     Intl, Date, URLSearchParams, Map, Set, Object, Number, String, Math, Boolean, encodeURIComponent,
-    window: { location: { search: '' } },
+    window: { location: { search } },
     document: { getElementById: element, querySelector: () => element('query'), querySelectorAll: () => [] },
     localStorage: { getItem: () => null, setItem: () => {} },
     console
@@ -28,6 +28,7 @@ test('client calculates correct 3-of-4 yellow and 4-of-4 green summary cards', (
   const { state, markKey, addDays, localToday, slotsFor, renderSummary, renderSchedule, element } = appHarness();
   const date = addDays(localToday(), 3);
   const slot = slotsFor(date)[0];
+  state.activeGroup = 'friends';
   state.loaded.add('friends');
   state.groups.friends.marks[markKey(date, slot, 'Trevor')] = true;
   state.groups.friends.marks[markKey(date, slot, 'Gavin')] = true;
@@ -47,20 +48,34 @@ test('client calculates correct 3-of-4 yellow and 4-of-4 green summary cards', (
   assert.match(element('scheduleContent').innerHTML, /Evening/);
 });
 
-test('client supports a second, initially empty group', () => {
+test('small group opens by default and all three groups have their own four members', () => {
   const { state, renderSchedule, element, thresholdFor } = appHarness();
+  assert.equal(state.activeGroup, 'small');
+  assert.deepEqual(Array.from(state.groups.small.members), ['Hartmans', 'Bowsers', 'Mitchells', 'Andersons']);
+  assert.deepEqual(Array.from(state.groups.girls.members), ['Sophie', 'Hannah', 'Kate', 'Maddie']);
+  assert.deepEqual(Array.from(state.groups.friends.members), ['Trevor', 'Gavin', 'Blake', 'Aaron']);
   state.loaded.add('small');
-  state.activeGroup = 'small';
   renderSchedule();
-  assert.match(element('scheduleContent').innerHTML, /No members in this group yet/);
+  assert.match(element('scheduleContent').innerHTML, /data-member="Hartmans"/);
+  assert.match(element('scheduleContent').innerHTML, /data-member="Andersons"/);
+  state.activeGroup = 'girls';
+  state.loaded.add('girls');
+  renderSchedule();
+  assert.match(element('scheduleContent').innerHTML, /data-member="Sophie"/);
+  assert.match(element('scheduleContent').innerHTML, /data-member="Maddie"/);
+  assert.doesNotMatch(element('scheduleContent').innerHTML, /data-member="Hartmans"/);
   assert.equal(thresholdFor(['Alice', 'Bob', 'Casey', 'Devon']), 3);
   assert.equal(thresholdFor(['Alice', 'Bob', 'Casey']), 3);
+  assert.equal(appHarness('?group=friends').state.activeGroup, 'friends');
+  assert.equal(appHarness('?group=girls').state.activeGroup, 'girls');
+  assert.equal(appHarness('?group=invalid').state.activeGroup, 'small');
 });
 
 
 test('single tap adds an X, second tap clears it without a login', async () => {
   const { state, toggleMark, markKey } = appHarness();
   state.mode = 'local';
+  state.activeGroup = 'friends';
   state.loaded.add('friends');
   const mark = { dataset: { date: '2026-11-14', slot: 'Morning', member: 'Trevor' } };
   await toggleMark(mark);

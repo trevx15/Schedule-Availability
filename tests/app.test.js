@@ -59,6 +59,9 @@ function fakeRedis() {
 test('calendar rules preserve the original spreadsheet', () => {
   assert.equal(FIRST_DATE, '2026-11-14');
   assert.deepEqual(GROUPS.friends.defaults, ['Trevor', 'Gavin', 'Blake', 'Aaron']);
+  assert.equal(GROUPS.friends.label, 'The Boys');
+  assert.deepEqual(GROUPS.small.defaults, ['Hartmans', 'Bowsers', 'Mitchells', 'Andersons']);
+  assert.deepEqual(GROUPS.girls.defaults, ['Sophie', 'Hannah', 'Kate', 'Maddie']);
   assert.deepEqual(slotsOn('2026-11-14'), ['Morning', 'Afternoon', 'Evening']);
   assert.deepEqual(slotsOn('2026-11-15'), ['Morning', 'Afternoon', 'Evening']);
   assert.deepEqual(slotsOn('2026-11-16'), ['Evening']);
@@ -82,7 +85,7 @@ test('without a database, the website is a no-account local preview', async () =
   assert.equal((await groupApi.GET(request('/api/group?group=friends'))).status, 503);
 });
 
-test('any visitor can read and edit both separate groups without login or password', async () => {
+test('any visitor can read and edit all three separate groups without login or password', async () => {
   process.env.UPSTASH_REDIS_REST_URL = 'https://mock-redis.invalid';
   process.env.UPSTASH_REDIS_REST_TOKEN = 'test-token';
   const oldFetch = globalThis.fetch;
@@ -100,7 +103,10 @@ test('any visitor can read and edit both separate groups without login or passwo
     assert.deepEqual(initial.marks, {});
     const smallResponse = await groupApi.GET(request('/api/group?group=small'));
     assert.equal(smallResponse.status, 200);
-    assert.deepEqual((await smallResponse.json()).members, []);
+    assert.deepEqual((await smallResponse.json()).members, GROUPS.small.defaults);
+    const girlsResponse = await groupApi.GET(request('/api/group?group=girls'));
+    assert.equal(girlsResponse.status, 200);
+    assert.deepEqual((await girlsResponse.json()).members, GROUPS.girls.defaults);
 
     let response = await markApi.POST(request('/api/mark', 'POST', {
       group: 'friends', date: '2026-11-14', slot: 'Morning', member: 'Trevor', available: true
@@ -126,7 +132,7 @@ test('any visitor can read and edit both separate groups without login or passwo
       group: 'small', name: 'Alex', action: 'add'
     }));
     assert.equal(added.status, 200);
-    assert.deepEqual((await added.json()).members, ['Alex']);
+    assert.deepEqual((await added.json()).members, [...GROUPS.small.defaults, 'Alex']);
     const duplicate = await memberApi.POST(request('/api/member', 'POST', {
       group: 'small', name: 'alex', action: 'add'
     }));
@@ -141,6 +147,12 @@ test('any visitor can read and edit both separate groups without login or passwo
       group: 'small', name: 'Alex', action: 'remove'
     }))).status, 200);
     assert.deepEqual((await getGroupData('small')).marks, {});
+    assert.equal((await markApi.POST(request('/api/mark', 'POST', {
+      group: 'girls', date: '2026-11-14', slot: 'Evening', member: 'Sophie', available: true
+    }))).status, 200);
+    assert.equal((await getGroupData('girls')).marks['2026-11-14|Evening|Sophie'], true);
+    assert.equal((await getGroupData('friends')).marks['2026-11-14|Evening|Sophie'], undefined);
+    assert.equal((await getGroupData('small')).marks['2026-11-14|Evening|Sophie'], undefined);
     assert.ok(mock.commands.length > 8);
   } finally {
     globalThis.fetch = oldFetch;

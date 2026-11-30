@@ -1,12 +1,15 @@
 # Common Time — open shared availability website
 
-A **mobile-friendly Vercel site** for two schedules, with **no user accounts, login screens, or website passwords**.
-Anyone who opens the site can see **both groups** and can update anybody's availability. Use it with a trusted, small group; it is **not private or access-controlled**.
+A **mobile-friendly Vercel site** for three schedules, with **no user accounts, login screens, or website passwords**.
+Anyone who opens the site can see **all three groups** and can update anybody's availability. Use it with a trusted, small group; it is **not private or access-controlled**.
 
 ## Groups
 
-- **Friends:** Trevor, Gavin, Blake, Aaron (preloaded).
-- **Small Group:** starts empty; click **People** to add its members (up to 24 people per group).
+- **Small Group (default):** Hartmans, Bowsers, Mitchells, Andersons.
+- **The Boys:** Trevor, Gavin, Blake, Aaron (existing schedule retained).
+- **The Girls:** Sophie, Hannah, Kate, Maddie (new separate schedule).
+
+The **People** menu supports additional members (up to 24 per group).
 
 Switch groups from the menu at the top of the page. The top section of each group shows matching time slots; the editable schedule is just below it.
 
@@ -15,8 +18,7 @@ Switch groups from the menu at the top of the page. The top section of each grou
 - Start date: **Saturday, November 14, 2026**. The initial view opens on the current Saturday-based week (or the original start week if earlier), with back/forward and more weeks available.
 - Weekdays: **Evening**. Saturday and Sunday: **Morning, Afternoon, Evening**.
 - Tap a person's date/time cell to add **X**; tap again to remove it. Blank is unavailable.
-- **Friends:** matching slots for **3/4 or 4/4** availability; **yellow = 3**, **green = 4**.
-- **Small Group:** matching slots when all or all but one person is free (for groups of four or more; for smaller groups, everyone must be free). Yellow = not everyone, green = everyone.
+- **All three groups:** matching slots where 3 of 4 are available (yellow) or all 4 are available (green). With additional members, the summary shows time slots when all or all but one person is free.
 - Tap a summary card to jump to the relevant schedule row.
 - Swipe horizontally for groups with many people on small screens.
 
@@ -41,6 +43,7 @@ Without database credentials, this runs in **preview mode**. Marks and added mem
 4. Verify that Vercel has created server-side environment variables named:
    - `UPSTASH_REDIS_REST_URL`
    - `UPSTASH_REDIS_REST_TOKEN`
+   - The site also recognizes Vercel-integration names `UPSTASH_REDIS_REST_KV_REST_API_URL` and `UPSTASH_REDIS_REST_KV_REST_API_TOKEN`.
 
    If the integration supplies `KV_REST_API_URL` and `KV_REST_API_TOKEN`, the website also recognizes those. If none are added automatically, copy the REST URL/token from Upstash into **Vercel → Project Settings → Environment Variables**. **Never put these values into app.js or any public files.**
 5. **Redeploy** to apply the environment variables. Open your Vercel URL. The yellow preview warning should be gone and group marks will sync between devices (refresh immediately, or wait for the ~25-second refresh while the page is open).
@@ -50,7 +53,7 @@ The database REST token is a private technical credential that your Vercel serve
 
 ## Important note about open access
 
-- Anyone who learns the URL can read **both** groups and can toggle **anyone's** X, add names, or remove non-original names. This is intentional; there is no identity verification.
+- Anyone who learns the URL can read **all three** groups and can toggle **anyone's** X, add names, or remove non-original names. This is intentional; there is no identity verification.
 - **Do not enter sensitive personal information.** 'Noindex' is requested of search engines but does **not** prevent someone from visiting or sharing the link.
 - If you later want read-only visitors or per-person editing, add an access-control system separately.
 - There is no connection to Google Sheets; this is a standalone website with its own database.

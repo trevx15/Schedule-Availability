@@ -1,7 +1,8 @@
 const FIRST_DATE = '2026-11-14';
 const GROUPS = {
-  friends: { label: 'Friends', defaults: ['Trevor', 'Gavin', 'Blake', 'Aaron'], descriptor: 'Your original four-person schedule' },
-  small: { label: 'Small Group', defaults: [], descriptor: 'Plan a time to get together' }
+  friends: { label: 'The Boys', defaults: ['Trevor', 'Gavin', 'Blake', 'Aaron'], descriptor: 'Your original four-person schedule' },
+  small: { label: 'Small Group', defaults: ['Hartmans', 'Bowsers', 'Mitchells', 'Andersons'], descriptor: 'Plan a time to get together' },
+  girls: { label: 'The Girls', defaults: ['Sophie', 'Hannah', 'Kate', 'Maddie'], descriptor: 'Plan a time to get together' }
 };
 const STORAGE_PREFIX = 'common-time:v1:demo:';
 const DATE_FORMAT = new Intl.DateTimeFormat('en-US', { month: 'short', day: 'numeric', timeZone: 'UTC' });
@@ -10,10 +11,11 @@ const DATE_FULL = new Intl.DateTimeFormat('en-US', { weekday: 'short', month: 's
 const DATE_LONG = new Intl.DateTimeFormat('en-US', { weekday: 'long', month: 'long', day: 'numeric', timeZone: 'UTC' });
 
 const $ = (id) => document.getElementById(id);
+const requestedGroup = new URLSearchParams(window.location.search).get('group');
 const state = {
   mode: 'checking',
-  activeGroup: new URLSearchParams(window.location.search).get('group') === 'small' ? 'small' : 'friends',
-  groups: { friends: emptyGroup('friends'), small: emptyGroup('small') },
+  activeGroup: Object.hasOwn(GROUPS, requestedGroup) ? requestedGroup : 'small',
+  groups: Object.fromEntries(Object.keys(GROUPS).map(id => [id, emptyGroup(id)])),
   loaded: new Set(),
   viewStart: initialWeekStart(),
   visibleWeeks: 4,
@@ -156,14 +158,14 @@ function renderNotices() {
 }
 function renderHead() {
   const data = getData();
-  const isSmall = state.activeGroup === 'small';
-  $('eyebrowLabel').textContent = isSmall ? 'YOUR SMALL GROUP' : 'YOUR FRIEND GROUP';
-  $('pageTitle').innerHTML = isSmall ? 'Find a time <em>for your group.</em>' : 'Find your <em>common time.</em>';
-  $('pageSubtitle').textContent = isSmall
-    ? 'Making plans together should be easy. Add your people, then tap a square to show when you are free.'
-    : 'A simpler way to find a time that works for everyone. Just tap a square to add or remove your X.';
+  const group = GROUPS[state.activeGroup];
+  $('eyebrowLabel').textContent = `${group.label.toUpperCase()} AVAILABILITY`;
+  $('pageTitle').innerHTML = state.activeGroup === 'small'
+    ? 'Find a time <em>for your group.</em>'
+    : state.activeGroup === 'girls' ? 'Make time <em>for the girls.</em>' : 'Find your <em>common time.</em>';
+  $('pageSubtitle').textContent = 'A simpler way to find a time that works for everyone. Just tap a square to add or remove your X.';
   $('memberAvatars').innerHTML = data.members.slice(0, 5).map((name) => `<span class="avatar" title="${escapeHTML(name)}">${escapeHTML(initials(name))}</span>`).join('');
-  $('groupDetails').textContent = `${data.members.length} ${data.members.length === 1 ? 'person' : 'people'} • ${isSmall ? 'Small Group' : 'Friends'}`;
+  $('groupDetails').textContent = `${data.members.length} ${data.members.length === 1 ? 'person' : 'people'} • ${group.label}`;
 }
 
 function matchingSlots(data) {
@@ -196,7 +198,7 @@ function renderSummary() {
   }
   const matches = matchingSlots(data);
   if (!matches.length) {
-    $('summaryContent').innerHTML = `<div class="empty-summary"><div class="empty-art" aria-hidden="true">${total ? '✳' : '+'}</div><div><h3>${total ? 'No matching times yet' : 'Your group starts here'}</h3><p>${total ? 'Once enough people add X marks below, shared times will appear here automatically.' : 'Add the names of your small group to get started.'}</p></div></div>`;
+    $('summaryContent').innerHTML = `<div class="empty-summary"><div class="empty-art" aria-hidden="true">${total ? '✳' : '+'}</div><div><h3>${total ? 'No matching times yet' : 'Your group starts here'}</h3><p>${total ? 'Once enough people add X marks below, shared times will appear here automatically.' : 'Add members to this group to get started.'}</p></div></div>`;
     $('moreSummaryButton').hidden = true;
     return;
   }
@@ -229,7 +231,7 @@ function renderSchedule() {
     return;
   }
   if (!data.members.length) {
-    $('scheduleContent').innerHTML = '<div class="empty-group"><div class="empty-group-icon">+</div><h3>No members in this group yet</h3><p>Add your small group members to create your shared schedule. Then everyone can mark their availability with a single tap.</p><button type="button" class="action-btn primary" id="firstPersonButton">Add your first person</button></div>';
+    $('scheduleContent').innerHTML = '<div class="empty-group"><div class="empty-group-icon">+</div><h3>No members in this group yet</h3><p>Add group members to create your shared schedule. Then everyone can mark their availability with a single tap.</p><button type="button" class="action-btn primary" id="firstPersonButton">Add your first person</button></div>';
     $('loadMoreButton').hidden = true;
     return;
   }
@@ -331,7 +333,7 @@ async function changeGroup(group) {
   state.activeGroup = group;
   state.showAllSummary = false;
   const url = new URL(location.href);
-  if (group === 'friends') url.searchParams.delete('group');
+  if (group === 'small') url.searchParams.delete('group');
   else url.searchParams.set('group', group);
   history.replaceState({}, '', url.pathname + url.search + url.hash);
   render();
@@ -436,11 +438,11 @@ function bindControls() {
   });
   $('shareButton').addEventListener('click', async () => {
     const url = new URL(location.href);
-    if (state.activeGroup === 'friends') url.searchParams.delete('group');
+    if (state.activeGroup === 'small') url.searchParams.delete('group');
     else url.searchParams.set('group', state.activeGroup);
     try {
       await navigator.clipboard.writeText(url.toString());
-      showToast('Link copied! Anyone with the link can view and edit both groups.');
+      showToast('Link copied! Anyone with the link can view and edit all three groups.');
     } catch {
       window.prompt('Copy this link:', url.toString());
     }

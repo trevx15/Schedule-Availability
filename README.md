@@ -60,6 +60,17 @@ Without database credentials, this runs in **preview mode**. Marks and added mem
 
 The database REST token is a private technical credential that your Vercel server functions use to store changes. Site visitors never see or enter it. Vercel and Upstash have free or entry-level tiers, but check their current terms and limits.
 
+## Vercel Web Analytics
+
+This plain-HTML site includes Vercel's Web Analytics tracking script in `index.html`. It requires no npm package, login, cookies, or changes to the Upstash Redis database.
+
+**Enable analytics once in the Vercel dashboard:**
+1. Open [the schedule-availability Analytics page](https://vercel.com/trevor-hartmans-projects-dda2bcfe/schedule-availability/analytics?environment=all) and click **Enable** if you have not already.
+2. Deploy the latest `main` commit (Git-connected Vercel projects typically deploy automatically). If analytics was enabled *after* the last deployment, redeploy so Vercel provisions the tracking endpoint.
+3. Open the deployed website in a browser and check the Vercel **Analytics** dashboard for page-view data. It may take some time for initial traffic to appear.
+
+The Vercel-provided endpoint `/_vercel/insights/script.js` is used directly, so local development may show a harmless 404 for that script. It will load on a Vercel deployment with Web Analytics enabled. The script tracks site pageviews and visitors, not people's X selections, usernames, or availability. All three group tabs share the same page URL path, so group selection is not reported as a separate page in the standard pageview dashboard. No per-person information is sent to Analytics by this integration.
+
 ## Important note about open access
 
 - Anyone who learns the URL can read **all three** groups and can toggle **anyone's** X, add names, or remove non-original names. This is intentional; there is no identity verification.

@@ -83,3 +83,11 @@ test('single tap adds an X, second tap clears it without a login', async () => {
   await toggleMark(mark);
   assert.equal(state.groups['the-boys'].marks[markKey('2026-11-14', 'Morning', 'Trevor')], undefined);
 });
+
+
+test('plain HTML includes Vercel Web Analytics loader exactly once', () => {
+  const html = readFileSync(new URL('../index.html', import.meta.url), 'utf8');
+  assert.match(html, /window\.va = window\.va \|\| function/);
+  assert.match(html, /<script defer src="\/_vercel\/insights\/script\.js"><\/script>/);
+  assert.equal((html.match(/\/_vercel\/insights\/script\.js/g) || []).length, 1);
+});

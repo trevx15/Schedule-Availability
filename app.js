@@ -33,9 +33,9 @@ function emptyGroup(group) {
 function parseISO(date) { return new Date(`${date}T12:00:00Z`); }
 function iso(date) { return date.toISOString().slice(0, 10); }
 function addDays(dateString, days) { const d = parseISO(dateString); d.setUTCDate(d.getUTCDate() + days); return iso(d); }
-function saturdayFor(dateString) { const date = parseISO(dateString); return addDays(dateString, -((date.getUTCDay() + 1) % 7)); }
+function mondayFor(dateString) { const date = parseISO(dateString); return addDays(dateString, -((date.getUTCDay() + 6) % 7)); }
 function localToday() { const d = new Date(); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`; }
-function initialWeekStart() { const current = saturdayFor(localToday()); return current < FIRST_DATE ? FIRST_DATE : current; }
+function initialWeekStart() { const current = mondayFor(localToday()); const first = mondayFor(FIRST_DATE); return current < first ? first : current; }
 function dateFormat(dateString, formatter = DATE_FORMAT) { return formatter.format(parseISO(dateString)); }
 function slotsFor(date) { return [0, 6].includes(parseISO(date).getUTCDay()) ? ['Morning', 'Afternoon', 'Evening'] : ['Evening']; }
 function markKey(date, slot, member) { return `${date}|${slot}|${member}`; }
@@ -217,12 +217,16 @@ function renderSummary() {
 function renderSchedule() {
   const data = getData();
   const start = state.viewStart;
+  const today = localToday();
+  const currentWeekStart = mondayFor(today);
+  // Keep Monday-based weeks, but suppress elapsed days of the current week.
+  const firstVisible = start === currentWeekStart && today >= FIRST_DATE ? today : start < FIRST_DATE ? FIRST_DATE : start;
   const end = addDays(start, state.visibleWeeks * 7 - 1);
   const fullYear = parseISO(end).getUTCFullYear();
-  const startYear = parseISO(start).getUTCFullYear();
-  $('dateRange').textContent = `${dateFormat(start)}${startYear === fullYear ? '' : `, ${startYear}`} – ${dateFormat(end)}, ${fullYear}`;
+  const startYear = parseISO(firstVisible).getUTCFullYear();
+  $('dateRange').textContent = `${dateFormat(firstVisible)}${startYear === fullYear ? '' : `, ${startYear}`} – ${dateFormat(end)}, ${fullYear}`;
   document.querySelector('.date-display-small').textContent = `SHOWING ${state.visibleWeeks} WEEKS`;
-  $('prevWeeks').disabled = start <= FIRST_DATE;
+  $('prevWeeks').disabled = start <= mondayFor(FIRST_DATE);
   $('loadMoreButton').textContent = 'View four more weeks →';
   $('todayButton').hidden = start === initialWeekStart();
   if (!state.loaded.has(state.activeGroup)) {
@@ -236,19 +240,20 @@ function renderSchedule() {
     return;
   }
   $('loadMoreButton').hidden = false;
-  const today = localToday();
   const n = data.members.length;
   const minWidth = 110 + 80 + 65 + 94 * n;
-  const mobileWidth = 64 + 44 + 52 * n;
+  // Allocate unused horizontal space to the full, single-line member names.
+  const mobileWidth = 100 + data.members.reduce((width, name) => width + Math.max(52, Math.ceil(name.length * 6.3 + 10)), 0);
   const weeks = [];
   for (let i = 0; i < state.visibleWeeks; i++) {
     const begin = addDays(start, 7 * i);
     const finish = addDays(begin, 6);
-    const num = Math.floor((parseISO(begin) - parseISO(FIRST_DATE)) / (7 * 86400000)) + 1;
+    const firstVisibleDay = begin === currentWeekStart && today >= FIRST_DATE ? today : begin < FIRST_DATE ? FIRST_DATE : begin;
+    const num = Math.floor((parseISO(begin) - parseISO(mondayFor(FIRST_DATE))) / (7 * 86400000)) + 1;
     const rows = [];
     for (let day = 0; day < 7; day++) {
       const date = addDays(begin, day);
-      if (date < FIRST_DATE) continue;
+      if (date < FIRST_DATE || (begin === currentWeekStart && date < today)) continue;
       rows.push(`<tr class="day-header-row"><td colspan="${n + 3}">${dateFormat(date, DATE_LONG)}${date === today ? ' • Today' : ''}</td></tr>`);
       for (const [index, slot] of slotsFor(date).entries()) {
         const availableCount = countFor(data, date, slot);
@@ -269,8 +274,8 @@ function renderSchedule() {
         </tr>`);
       }
     }
-    weeks.push(`<article class="week-card" aria-label="Week ${num}, ${dateFormat(begin)} through ${dateFormat(finish)}">
-      <div class="week-heading"><div class="week-title"><span class="week-number">WEEK ${num}</span>${dateFormat(begin)} – ${dateFormat(finish)}</div><span class="week-hint">${n > 4 ? 'Swipe to see everyone' : 'Tap a square to toggle'}</span></div>
+    weeks.push(`<article class="week-card" aria-label="Week ${num}, ${dateFormat(firstVisibleDay)} through ${dateFormat(finish)}">
+      <div class="week-heading"><div class="week-title"><span class="week-number">WEEK ${num}</span>${dateFormat(firstVisibleDay)} – ${dateFormat(finish)}</div><span class="week-hint">${n > 4 ? 'Swipe to see everyone' : 'Tap a square to toggle'}</span></div>
       <div class="table-scroll"><table class="availability-table" style="--table-min-width:${minWidth}px;--mobile-min-width:${mobileWidth}px">
         <thead><tr><th class="date-column" scope="col">DAY</th><th class="time-column" scope="col">TIME</th>${data.members.map((name) => `<th class="person-column" scope="col" title="${escapeHTML(name)}">${escapeHTML(name)}</th>`).join('')}<th class="count-column" scope="col">FREE</th></tr></thead>
         <tbody>${rows.join('')}</tbody>
@@ -340,7 +345,7 @@ async function changeGroup(group) {
   if (state.mode === 'cloud') await loadGroup(group, state.loaded.has(group));
 }
 function jumpTo(date, slot) {
-  state.viewStart = saturdayFor(date);
+  state.viewStart = mondayFor(date);
   state.visibleWeeks = 4;
   renderSchedule();
   const selector = `[data-row="${date}|${slot}"]`;
@@ -419,7 +424,7 @@ function bindControls() {
   });
   $('prevWeeks').addEventListener('click', () => {
     state.viewStart = addDays(state.viewStart, -28);
-    if (state.viewStart < FIRST_DATE) state.viewStart = FIRST_DATE;
+    if (state.viewStart < mondayFor(FIRST_DATE)) state.viewStart = mondayFor(FIRST_DATE);
     state.visibleWeeks = 4;
     renderSchedule();
   });

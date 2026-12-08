@@ -24,12 +24,12 @@ Switch groups from the menu at the top of the page. The top section of each grou
 
 ## Original spreadsheet rules
 
-- Start date: **Saturday, November 14, 2026**. The initial view opens on the current Saturday-based week (or the original start week if earlier), with back/forward and more weeks available.
+- Start date: **Saturday, November 14, 2026**. Calendar weeks now run **Monday–Sunday**. The current week hides dates before today, while earlier and future browsed weeks retain their full date ranges. The original opening week contains November 14–15 only.
 - Weekdays: **Evening**. Saturday and Sunday: **Morning, Afternoon, Evening**.
 - Tap a person's date/time cell to add **X**; tap again to remove it. Blank is unavailable.
 - **All three groups:** matching slots where 3 of 4 are available (yellow) or all 4 are available (green). With additional members, the summary shows time slots when all or all but one person is free.
 - Tap a summary card to jump to the relevant schedule row.
-- Swipe horizontally for groups with many people on small screens.
+- On phones, member columns use available width to display their full names on a single line. Narrower screens and larger groups can still scroll horizontally.
 
 ## Run locally
 

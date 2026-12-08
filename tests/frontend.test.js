@@ -3,7 +3,7 @@ import test from 'node:test';
 import { readFileSync } from 'node:fs';
 import vm from 'node:vm';
 
-function appHarness(search = '') {
+function appHarness(search = '', today = null) {
   const content = readFileSync(new URL('../app.js', import.meta.url), 'utf8');
   const elements = new Map();
   const element = (id) => {
@@ -15,11 +15,13 @@ function appHarness(search = '') {
     window: { location: { search } },
     document: { getElementById: element, querySelector: () => element('query'), querySelectorAll: () => [] },
     localStorage: { getItem: () => null, setItem: () => {} },
-    console
+    console,
+    __testToday: today
   });
   // Test the browser's real calculation/rendering code without starting its fetch/DOM listeners.
   vm.runInContext(content.replace(/\ninit\(\);\s*$/, '\n') + `
-    globalThis.testAPI = { state, markKey, addDays, localToday, slotsFor, matchingSlots, renderSchedule, renderSummary, thresholdFor, toggleMark };
+    if (__testToday) { localToday = () => __testToday; state.viewStart = initialWeekStart(); }
+    globalThis.testAPI = { state, markKey, addDays, localToday, slotsFor, mondayFor, initialWeekStart, matchingSlots, renderSchedule, renderSummary, thresholdFor, toggleMark };
   `, context);
   return { ...context.testAPI, element };
 }
@@ -90,4 +92,68 @@ test('plain HTML includes Vercel Web Analytics loader exactly once', () => {
   assert.match(html, /window\.va = window\.va \|\| function/);
   assert.match(html, /<script defer src="\/_vercel\/insights\/script\.js"><\/script>/);
   assert.equal((html.match(/\/_vercel\/insights\/script\.js/g) || []).length, 1);
+});
+
+test('all group calendars are Monday-to-Sunday and hide elapsed current-week days', () => {
+  for (const group of ['small-group', 'the-boys', 'the-girls']) {
+    const { state, renderSchedule, element, mondayFor, initialWeekStart } = appHarness('', '2026-12-08');
+    assert.equal(initialWeekStart(), '2026-12-07');
+    assert.equal(mondayFor('2026-12-13'), '2026-12-07');
+    state.activeGroup = group;
+    state.loaded.add(group);
+    renderSchedule();
+    let html = element('scheduleContent').innerHTML;
+    assert.doesNotMatch(html, /data-row="2026-12-05\|/);
+    assert.doesNotMatch(html, /data-row="2026-12-06\|/);
+    assert.doesNotMatch(html, /data-row="2026-12-07\|/);
+    assert.match(html, /data-row="2026-12-08\|Evening"/);
+    assert.match(html, /data-row="2026-12-12\|Morning"/);
+    assert.match(html, /data-row="2026-12-13\|Evening"/);
+    assert.match(html, /WEEK 5/);
+    assert.match(html, /Dec 8 – Dec 13/);
+    assert.match(element('dateRange').textContent, /Dec 8/);
+
+    state.viewStart = '2026-12-14';
+    state.visibleWeeks = 1;
+    renderSchedule();
+    html = element('scheduleContent').innerHTML;
+    assert.match(html, /Dec 14 – Dec 20/);
+    assert.match(html, /data-row="2026-12-14\|Evening"/);
+    assert.match(html, /data-row="2026-12-20\|Morning"/);
+
+    state.viewStart = '2026-11-30';
+    renderSchedule();
+    html = element('scheduleContent').innerHTML;
+    assert.match(html, /Nov 30 – Dec 6/);
+    assert.match(html, /data-row="2026-11-30\|Evening"/);
+    assert.match(html, /data-row="2026-12-06\|Morning"/);
+
+    state.viewStart = '2026-11-09';
+    renderSchedule();
+    html = element('scheduleContent').innerHTML;
+    assert.match(html, /Nov 14 – Nov 15/);
+    assert.match(html, /data-row="2026-11-14\|Morning"/);
+    assert.doesNotMatch(html, /data-row="2026-11-13\|/);
+  }
+});
+
+test('full group member names fit on one line using flexible mobile columns', () => {
+  const css = readFileSync(new URL('../styles.css', import.meta.url), 'utf8');
+  assert.match(css, /Mobile schedule: fit full names/);
+  assert.match(css, /table-layout:auto/);
+  assert.match(css, /thead th\.person-column\s*\{[^}]*white-space:nowrap/);
+  assert.match(css, /thead th\.person-column\s*\{[^}]*text-overflow:clip/);
+  for (const [group, members] of [
+    ['small-group', ['Hartmans', 'Bowsers', 'Mitchells', 'Andersons']],
+    ['the-boys', ['Trevor', 'Gavin', 'Blake', 'Aaron']],
+    ['the-girls', ['Sophie', 'Hannah', 'Kate', 'Maddie']]
+  ]) {
+    const { state, renderSchedule, element } = appHarness('', '2026-12-07');
+    state.activeGroup = group;
+    state.loaded.add(group);
+    renderSchedule();
+    const html = element('scheduleContent').innerHTML;
+    for (const name of members) assert.ok(html.includes(`>${name}</th>`), `Missing full header for ${name}`);
+    assert.match(html, /--mobile-min-width:\d+px/);
+  }
 });

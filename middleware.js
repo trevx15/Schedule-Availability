@@ -9,6 +9,8 @@ const publicPaths = new Set([
   '/login.html',
   '/api/auth/login',
   '/api/auth/logout',
+  // Only the cron handler can authorize its separate CRON_SECRET; no session cookie is required.
+  '/api/cron/cleanup',
   '/favicon.svg',
   '/manifest.webmanifest'
 ]);

@@ -16,6 +16,16 @@ Select **Production** (and Preview only if desired), save both, then **Redeploy*
 
 The original Redis namespace `common-time:v2` and availability data are unchanged. Sessions are verified without a Redis lookup, so existing sessions work even when the database is temporarily unavailable; new logins rely on Upstash for rate limiting.
 
+## Availability retention: 30 days
+
+A Vercel Cron Job calls `GET /api/cron/cleanup` once daily at **09:00 UTC** (3 AM Central Standard Time or 4 AM Central Daylight Time; actual execution can vary). It deletes only **availability X fields** dated **more than 30 calendar days in the past**, using the `America/Chicago` calendar date. Marks exactly 30 days old and all future dates stay intact. All three groups are covered; group members and existing `common-time:v2` Redis keys are not renamed or reset.
+
+**Required one-time security configuration:** In Vercel → Project Settings → Environment Variables, add `CRON_SECRET` as a **separate random value of at least 32 characters**, mark it Sensitive, and select **Production**. Vercel automatically sends this value in an `Authorization: Bearer ...` header with cron invocations. The cleanup endpoint will **refuse to delete anything** if the secret is missing, too short, or incorrect. After saving the variable, **redeploy Production** and verify the job in Vercel's Cron Jobs settings and function logs. Cron scheduling runs only for production deployments.
+
+For an example secret-generation command: `node -e "console.log(require('node:crypto').randomBytes(32).toString('hex'))"`. Do not commit or share the value. This secret is distinct from `COMMON_TIME_SESSION_SECRET` used by the 90-day login cookie.
+
+Cleanup is idempotent and uses batches of at most 100 fields. It reads only the three existing `:marks` hashes and deletes expired fields with `HDEL`; it does **not** delete Redis databases, members, full group hashes, or future marks. Records deleted by the job cannot be recovered without a Redis backup.
+
 ## Groups
 
 - **Small Group (default):** Hartmans, Bowsers, Mitchells, Andersons.

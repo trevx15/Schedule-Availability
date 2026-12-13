@@ -3,7 +3,7 @@ import test from 'node:test';
 import { readFileSync } from 'node:fs';
 import vm from 'node:vm';
 
-function appHarness(search = '', today = null) {
+function appHarness(search = '', today = null, fetch = undefined) {
   const content = readFileSync(new URL('../app.js', import.meta.url), 'utf8');
   const elements = new Map();
   const element = (id) => {
@@ -11,9 +11,14 @@ function appHarness(search = '', today = null) {
     return elements.get(id);
   };
   const context = vm.createContext({
-    Intl, Date, URLSearchParams, Map, Set, Object, Number, String, Math, Boolean, encodeURIComponent,
+    Intl, Date, URLSearchParams, Map, Set, Object, Number, String, Math, Boolean, encodeURIComponent, fetch,
+    CSS: { escape: value => value },
     window: { location: { search } },
-    document: { getElementById: element, querySelector: () => element('query'), querySelectorAll: () => [] },
+    document: {
+      visibilityState: 'visible', getElementById: element,
+      querySelector: selector => selector.startsWith('#scheduleContent ') ? null : element('query'),
+      querySelectorAll: () => []
+    },
     localStorage: { getItem: () => null, setItem: () => {} },
     console,
     __testToday: today
@@ -21,7 +26,7 @@ function appHarness(search = '', today = null) {
   // Test the browser's real calculation/rendering code without starting its fetch/DOM listeners.
   vm.runInContext(content.replace(/\ninit\(\);\s*$/, '\n') + `
     if (__testToday) { localToday = () => __testToday; state.viewStart = initialWeekStart(); }
-    globalThis.testAPI = { state, markKey, addDays, localToday, slotsFor, mondayFor, initialWeekStart, matchingSlots, renderSchedule, renderSummary, thresholdFor, toggleMark };
+    globalThis.testAPI = { state, markKey, addDays, localToday, slotsFor, mondayFor, initialWeekStart, matchingSlots, renderSchedule, renderSummary, thresholdFor, toggleMark, loadGroup, refreshActiveGroup };
   `, context);
   return { ...context.testAPI, element };
 }
@@ -84,6 +89,50 @@ test('single tap adds an X, second tap clears it without a login', async () => {
   assert.equal(state.groups['the-boys'].marks[markKey('2026-11-14', 'Morning', 'Trevor')], true);
   await toggleMark(mark);
   assert.equal(state.groups['the-boys'].marks[markKey('2026-11-14', 'Morning', 'Trevor')], undefined);
+});
+
+test('a slow group refresh cannot undo a confirmed mark', async () => {
+  const group = 'small-group';
+  const cell = { date: '2026-12-08', slot: 'Evening', member: 'Hartmans' };
+  const key = `${cell.date}|${cell.slot}|${cell.member}`;
+  let completeOldRequest;
+  const oldRequest = new Promise(resolve => { completeOldRequest = resolve; });
+  const members = ['Hartmans', 'Bowsers', 'Mitchells', 'Andersons'];
+  let groupRequests = 0;
+  const { state, loadGroup, toggleMark } = appHarness('', cell.date, (path, options) => {
+    if (path === '/api/mark') {
+      assert.equal(JSON.parse(options.body).available, true);
+      return Response.json({ ok: true });
+    }
+    if (++groupRequests === 1) return oldRequest;
+    return Response.json({ group, members, marks: { [key]: true } });
+  });
+  state.mode = 'cloud';
+  state.loaded.add(group);
+  const oldRefresh = loadGroup(group, true);
+  await toggleMark({ dataset: cell });
+  completeOldRequest(Response.json({ group, members, marks: {} }));
+  await oldRefresh;
+  assert.equal(state.groups[group].marks[key], true);
+});
+
+test('polling recovers after the first group request fails', async () => {
+  const group = 'small-group';
+  let requests = 0;
+  const { state, loadGroup, refreshActiveGroup, element } = appHarness('', '2026-12-08', () => {
+    if (++requests === 1) return Response.json({ error: 'Temporary storage error.' }, { status: 503 });
+    return Response.json({ group, members: ['Hartmans'], marks: {} });
+  });
+  state.mode = 'cloud';
+  await loadGroup(group);
+  assert.equal(element('errorNotice').hidden, false);
+  assert.match(element('scheduleContent').innerHTML, /Calendar unavailable/);
+  assert.equal(state.loaded.has(group), false);
+
+  await refreshActiveGroup();
+  assert.equal(requests, 2);
+  assert.equal(element('errorNotice').hidden, true);
+  assert.match(element('scheduleContent').innerHTML, /data-member="Hartmans"/);
 });
 
 

@@ -1,0 +1,71 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#f7f9f6">
+  <meta name="robots" content="noindex, nofollow">
+  <title>Unlock CommonTime</title>
+  <style>
+    :root {color-scheme:light; font-family:Inter,-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif}
+    * {box-sizing:border-box}
+    body {margin:0; min-height:100dvh; background:#f7f9f6; color:#17352d; display:grid; place-items:center; padding:24px}
+    main {width:100%;max-width:400px;background:#fff;border:1px solid #e4ebe6;border-radius:20px; padding:38px 32px;box-shadow:0 12px 42px rgba(29,68,49,.07);text-align:center}
+    h1 {font-size:28px; margin:18px 0 12px; letter-spacing:-1.2px}
+    .brand {display:inline-flex;align-items:center;gap:9px;font-size:22px;font-weight:800;letter-spacing:-1px}
+    .mark {width:32px;height:32px;background:#2f694f;color:#fff;border-radius:9px;display:grid;place-items:center;font-size:20px}
+    p {color:#718278;line-height:1.6;font-size:14px;margin:0 0 24px}
+    label {display:block;text-align:left;font-size:12px;font-weight:700;margin-bottom:9px}
+    input {width:100%;height:48px;border:1px solid #cedcd2;border-radius:10px;padding:12px 14px;font-size:16px;background:#fff}
+    input:focus {outline:3px solid #cce6d7; border-color:#2f694f}
+    button {width:100%;height:48px;border:0;background:#2f694f;color:#fff;font-size:15px;font-weight:750;border-radius:10px;margin-top:13px;cursor:pointer}
+    button:disabled {opacity:.65;cursor:wait}
+    .error {min-height:20px;margin-top:12px;color:#a44242;font-size:12px}
+    .foot {margin:12px 0 0;color:#839589;font-size:12px}
+  </style>
+</head>
+<body>
+  <main>
+    <div class="brand"><span class="mark" aria-hidden="true">✳</span> common<span style="color:#497b5f">time.</span></div>
+    <h1>Welcome back.</h1>
+    <p>Enter your group's passphrase to see the shared availability calendar.</p>
+    <form id="gate" autocomplete="off">
+      <label for="passphrase">Group passphrase</label>
+      <input id="passphrase" name="passphrase" type="password" autocomplete="off" required autofocus maxlength="256" placeholder="Enter passphrase">
+      <button id="submit" type="submit">Unlock calendar</button>
+      <div id="error" class="error" role="alert" aria-live="polite"></div>
+    </form>
+    <p class="foot">Access is remembered for 90 days and renews when you return.</p>
+  </main>
+  <script>
+  (() => {
+    const form = document.getElementById('gate');
+    const button = document.getElementById('submit');
+    const error = document.getElementById('error');
+    form.addEventListener('submit', async (event) => {
+      event.preventDefault();
+      error.textContent = '';
+      button.disabled = true;
+      const passphrase = document.getElementById('passphrase').value;
+      try {
+        const response = await fetch('/api/auth/login', {
+          method:'POST',
+          credentials:'same-origin',
+          headers:{'Content-Type':'application/json'},
+          body:JSON.stringify({passphrase})
+        });
+        const result = await response.json();
+        if (!response.ok) { error.textContent = result.error || 'Unable to sign in.'; return; }
+        const destination = new URLSearchParams(location.search).get('next') || '/';
+        // Return only to same-origin paths; never redirect to another website.
+        location.assign(destination.startsWith('/') && !destination.startsWith('//') && !destination.includes('\\') ? destination : '/');
+      } catch {
+        error.textContent = 'Could not reach the server. Please try again.';
+      } finally {
+        button.disabled = false;
+      }
+    });
+  })();
+  </script>
+</body>
+</html>

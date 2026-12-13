@@ -8,5 +8,10 @@
     "dev": "node scripts/preview-server.mjs",
     "test": "node --test tests/*.test.js"
   },
-  "engines": { "node": ">=20" }
+  "engines": {
+    "node": ">=20"
+  },
+  "dependencies": {
+    "@vercel/functions": "^3.13.0"
+  }
 }

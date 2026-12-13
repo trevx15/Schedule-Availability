@@ -5,8 +5,14 @@
     {
       "source": "/api/(.*)",
       "headers": [
-        { "key": "Cache-Control", "value": "private, no-store, max-age=0" }
+        {
+          "key": "Cache-Control",
+          "value": "private, no-store, max-age=0"
+        }
       ]
     }
-  ]
+  ],
+  "proxy": {
+    "entrypoint": "middleware.js"
+  }
 }

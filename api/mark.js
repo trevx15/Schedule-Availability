@@ -1,7 +1,12 @@
 import { markKey, validAvailabilityDate, validGroup } from '../lib/core.js';
+import { requireAccess, rejectCrossOrigin } from '../lib/auth.js';
 import { databaseKeys, getGroupData, json, redis, requireStorage } from '../lib/server.js';
 
 export async function POST(request) {
+  const authError = requireAccess(request);
+  if (authError) return authError;
+  const originError = rejectCrossOrigin(request);
+  if (originError) return originError;
   let body;
   try { body = await request.json(); } catch { return json({ error: 'Invalid request.' }, 400); }
   const { group, date, slot, member, available } = body || {};

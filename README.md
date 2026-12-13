@@ -1,7 +1,20 @@
-# Common Time — open shared availability website
+# Common Time — shared availability website
 
-A **mobile-friendly Vercel site** for three schedules, with **no user accounts, login screens, or website passwords**.
-Anyone who opens the site can see **all three groups** and can update anybody's availability. Use it with a trusted, small group; it is **not private or access-controlled**.
+A **mobile-friendly Vercel site** for three shared schedules, with optional **shared-passphrase access** and a **90-day rolling, secure cookie**. No individual accounts.
+
+## Activate the passphrase (required Vercel setup)
+
+Set the following two **sensitive, server-side environment variables** under **Vercel → schedule-availability → Settings → Environment Variables**:
+
+- `COMMON_TIME_ACCESS_PASSPHRASE`: A memorable shared passphrase, at least **12 characters**.
+- `COMMON_TIME_SESSION_SECRET`: A **separate random secret**, at least **32 characters**. Generate it on your own computer with:
+  `node -e "console.log(require('node:crypto').randomBytes(32).toString('hex'))"`
+
+Select **Production** (and Preview only if desired), save both, then **Redeploy** the latest `main` commit. **Do not put secret values in GitHub or any frontend code.** Visitors enter the passphrase at the `/login.html` landing page once on each browser/device. Successful login sets a signed `HttpOnly; Secure; SameSite=Lax` cookie, valid for **90 days**, renewed after returning (at most once a day).
+
+**Safe activation:** If neither variable is present, the existing public site continues working, preventing downtime while you configure Vercel. If only one variable is present or a value is too short, the site fails closed (503). Once both are valid, the page, static files and every availability API require login. Changing either variable invalidates all old cookies. Failed login attempts are limited using separate temporary Redis keys. User passphrases are never stored in a browser cookie.
+
+The original Redis namespace `common-time:v2` and availability data are unchanged. Sessions are verified without a Redis lookup, so existing sessions work even when the database is temporarily unavailable; new logins rely on Upstash for rate limiting.
 
 ## Groups
 
@@ -42,7 +55,7 @@ Switch groups from the menu at the top of the page. The top section of each grou
 
 3. Open <http://localhost:3000>.
 
-Without database credentials, this runs in **preview mode**. Marks and added members are saved only in the browser's localStorage; **different devices do not sync in preview mode**. The app displays a visible warning to avoid confusion. There are **no npm dependencies**.
+Without database credentials, this runs in **preview mode**. Marks and added members are saved only in the browser's localStorage; **different devices do not sync in preview mode**. The app displays a visible warning to avoid confusion. Run `npm install` to install the Vercel middleware helper package. The simple `npm run dev` preview server does **not** emulate Vercel routing middleware; use `vercel dev` to test the full passphrase flow locally.
 
 ## Deploy to Vercel with shared live data
 
@@ -56,7 +69,7 @@ Without database credentials, this runs in **preview mode**. Marks and added mem
 
    If the integration supplies `KV_REST_API_URL` and `KV_REST_API_TOKEN`, the website also recognizes those. If none are added automatically, copy the REST URL/token from Upstash into **Vercel → Project Settings → Environment Variables**. **Never put these values into app.js or any public files.**
 5. **Redeploy** to apply the environment variables. Open your Vercel URL. The yellow preview warning should be gone and group marks will sync between devices (refresh immediately, or wait for the ~25-second refresh while the page is open).
-6. Tap **Share** to copy the link; **no sign-in, PIN, group code, or password** is needed by visitors.
+6. Tap **Share** to copy the link; after access protection is enabled, visitors enter the shared passphrase once per browser.
 
 The database REST token is a private technical credential that your Vercel server functions use to store changes. Site visitors never see or enter it. Vercel and Upstash have free or entry-level tiers, but check their current terms and limits.
 
@@ -71,12 +84,12 @@ This plain-HTML site includes Vercel's Web Analytics tracking script in `index.h
 
 The Vercel-provided endpoint `/_vercel/insights/script.js` is used directly, so local development may show a harmless 404 for that script. It will load on a Vercel deployment with Web Analytics enabled. The script tracks site pageviews and visitors, not people's X selections, usernames, or availability. All three group tabs share the same page URL path, so group selection is not reported as a separate page in the standard pageview dashboard. No per-person information is sent to Analytics by this integration.
 
-## Important note about open access
+## Access and privacy
 
-- Anyone who learns the URL can read **all three** groups and can toggle **anyone's** X, add names, or remove non-original names. This is intentional; there is no identity verification.
-- **Do not enter sensitive personal information.** 'Noindex' is requested of search engines but does **not** prevent someone from visiting or sharing the link.
-- If you later want read-only visitors or per-person editing, add an access-control system separately.
-- There is no connection to Google Sheets; this is a standalone website with its own database.
+- Once enabled, all three groups require the **same shared passphrase**. The cookie permits access to every tab, but does not establish a visitor's identity. Anyone who knows the passphrase can modify any group's availability. Use a strong phrase and share it with trusted people only.
+- Cookies are tied to each browser, not shared automatically between devices. They expire after **90 days of inactivity**; returning to the site renews the expiry after at least 24 hours. Private browsing, clearing cookies, or changing the passphrase or secret requires signing in again.
+- **Do not enter sensitive personal information.** 'Noindex' is only a search-engine request, not an access control.
+- There is no connection to Google Sheets; this is a standalone website with its own Upstash database.
 
 ## Edit the design or schedule
 
@@ -85,6 +98,10 @@ The Vercel-provided endpoint `/_vercel/insights/script.js` is used directly, so 
 - `app.js`: interactive calendar, summary, and refresh.
 - `lib/core.js`: dates, built-in group names, validation.
 - `lib/server.js`: server-only Redis access, member and X storage.
+- `lib/auth.js`: stateless cookie signing and verification, shared passphrase rules.
+- `middleware.js`: Vercel request gate and rolling 90-day cookie renewal.
+- `login.html`: mobile-friendly passphrase landing page.
+- `api/auth/login.js`, `api/auth/logout.js`: login/logout and login attempt rate limiting.
 - `api/status.js`, `api/group.js`, `api/mark.js`, `api/member.js`: Vercel functions.
 - `.env.example`: sample database variable names.
 - `scripts/preview-server.mjs`: local preview server.

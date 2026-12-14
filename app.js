@@ -21,10 +21,10 @@ const state = {
   visibleWeeks: 4,
   showAllSummary: false,
   pending: new Map(),
-  refreshing: false,
+  groupRequests: new Map(),
+  groupErrors: new Map(),
   error: '',
-  toastTimer: null,
-  initialized: false
+  toastTimer: null
 };
 
 function emptyGroup(group) {
@@ -44,6 +44,7 @@ function initials(name) { return name.split(/\s+/).slice(0, 2).map(word => word.
 function getData() { return state.groups[state.activeGroup]; }
 function countFor(data, date, slot) { return data.members.reduce((count, member) => count + Number(Boolean(data.marks[markKey(date, slot, member)])), 0); }
 function thresholdFor(members) { return members.length >= 4 ? members.length - 1 : members.length; }
+function countClass(count, members) { return count === members.length ? 'all' : count >= thresholdFor(members) ? 'three' : ''; }
 function validName(name) { return !!name && name.length <= 32 && !/[|<>\\/\u0000-\u001f]/.test(name); }
 
 function readLocal(group) {
@@ -78,13 +79,21 @@ async function api(path, options = {}) {
 }
 async function post(path, body) { return api(path, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) }); }
 
-async function init() {
+function init() {
   bindControls();
   updateGroupNav();
+  connect();
+  window.setInterval(refreshActiveGroup, 25000);
+  document.addEventListener('visibilitychange', refreshActiveGroup);
+}
+
+async function connect() {
+  state.mode = 'checking';
+  state.error = '';
+  render();
   try {
     const status = await api('/api/status');
     state.mode = status.mode;
-    state.initialized = true;
     if (status.mode === 'local') {
       for (const id of Object.keys(GROUPS)) { state.groups[id] = readLocal(id); state.loaded.add(id); }
       render();
@@ -92,45 +101,69 @@ async function init() {
       render();
       await loadGroup(state.activeGroup);
     }
-  } catch (error) {
+  } catch {
     state.mode = 'error';
-    state.error = 'Unable to reach the site right now. Refresh the page to try again.';
+    state.error = 'Unable to reach the site right now.';
     render();
   }
-  window.setInterval(() => {
-    if (state.mode === 'cloud' && document.visibilityState === 'visible' && state.loaded.has(state.activeGroup) && !state.refreshing && state.pending.size === 0) {
-      loadGroup(state.activeGroup, true);
-    }
-  }, 25000);
-  document.addEventListener('visibilitychange', () => {
-    if (document.visibilityState === 'visible' && state.mode === 'cloud' && state.loaded.has(state.activeGroup) && !state.refreshing && state.pending.size === 0) loadGroup(state.activeGroup, true);
-  });
+}
+
+function refreshActiveGroup() {
+  const group = state.activeGroup;
+  if (document.visibilityState === 'visible' && state.mode === 'cloud' && !state.groupRequests.has(group) && state.pending.size === 0) {
+    return loadGroup(group, true);
+  }
 }
 
 async function loadGroup(group, quiet = false) {
   if (state.mode !== 'cloud') return;
-  state.refreshing = true;
-  if (!quiet) updateStatus('Syncing…');
+  // Only the newest fetch for this group may apply its snapshot or report an error.
+  const request = { quiet };
+  state.groupRequests.set(group, request);
+  if (group === state.activeGroup) renderStatus();
+  let data;
   try {
-    const data = await api(`/api/group?group=${encodeURIComponent(group)}`);
-    for (const [key, available] of state.pending.entries()) {
-      if (!key.startsWith(`${group}:`)) continue;
-      const mark = key.slice(group.length + 1);
-      if (available) data.marks[mark] = true;
-      else delete data.marks[mark];
-    }
-    state.groups[group] = data;
-    state.loaded.add(group);
-    if (group === state.activeGroup) { state.error = ''; render(); }
+    data = await api(`/api/group?group=${encodeURIComponent(group)}`);
   } catch (error) {
-    if (!quiet) {
-      state.error = error.message;
-      showToast(error.message);
-    } else {
-      updateStatus('Sync unavailable', true);
-    }
-    if (group === state.activeGroup) renderNotices();
-  } finally { state.refreshing = false; }
+    if (state.groupRequests.get(group) !== request) return;
+    state.groupRequests.delete(group);
+    state.groupErrors.set(group, error.message || 'Could not load the shared schedule.');
+    if (group !== state.activeGroup) return;
+    renderNotices();
+    renderStatus();
+    if (!state.loaded.has(group)) { renderSummary(); renderSchedule(); }
+    return;
+  }
+  if (state.groupRequests.get(group) !== request) return;
+  state.groupRequests.delete(group);
+  applyGroupData(group, data);
+}
+
+function applyGroupData(group, data) {
+  for (const [key, available] of state.pending) {
+    if (!key.startsWith(`${group}:`)) continue;
+    const mark = key.slice(group.length + 1);
+    if (available) data.marks[mark] = true;
+    else delete data.marks[mark];
+  }
+  const previous = state.groups[group];
+  const needsLayout = !state.loaded.has(group) || data.members.length !== previous.members.length ||
+    data.members.some((member, index) => member !== previous.members[index]);
+  state.groups[group] = data;
+  state.loaded.add(group);
+  state.groupErrors.delete(group);
+  if (group !== state.activeGroup) return;
+  if (needsLayout) { render(); return; }
+
+  renderNotices();
+  renderStatus();
+  const changedRows = new Set();
+  for (const key of [...Object.keys(previous.marks), ...Object.keys(data.marks)]) {
+    if (Boolean(data.marks[key]) !== Boolean(previous.marks[key])) changedRows.add(key.slice(0, key.lastIndexOf('|')));
+  }
+  if (!changedRows.size) return;
+  renderSummary();
+  for (const row of changedRows) updateScheduleRow(row);
 }
 
 function updateGroupNav() {
@@ -153,8 +186,9 @@ function render() {
 }
 function renderNotices() {
   $('localNotice').hidden = state.mode !== 'local';
-  $('errorNotice').hidden = !state.error;
-  $('errorNotice').textContent = state.error;
+  const error = state.error || state.groupErrors.get(state.activeGroup) || '';
+  $('errorNotice').hidden = !error;
+  $('errorMessage').textContent = error;
 }
 function renderHead() {
   const data = getData();
@@ -192,7 +226,10 @@ function renderSummary() {
   $('greenLabel').textContent = 'All available';
   $('summaryDescription').textContent = total === 0 ? 'Add your group members to see overlapping time slots.' : `The next 12 weeks • showing time slots with at least ${threshold} of ${total} available.`;
   if (!state.loaded.has(state.activeGroup)) {
-    $('summaryContent').innerHTML = '<div class="empty-summary"><div class="empty-art" aria-hidden="true">···</div><div><h3>Loading shared availability</h3><p>Checking when your group is free.</p></div></div>';
+    const message = state.error || state.groupErrors.has(state.activeGroup)
+      ? '<h3>Shared availability is unavailable</h3><p>Matching times will appear when the calendar reconnects.</p>'
+      : '<h3>Loading shared availability</h3><p>Checking when your group is free.</p>';
+    $('summaryContent').innerHTML = `<div class="empty-summary"><div class="empty-art" aria-hidden="true">···</div><div>${message}</div></div>`;
     $('moreSummaryButton').hidden = true;
     return;
   }
@@ -230,7 +267,9 @@ function renderSchedule() {
   $('loadMoreButton').textContent = 'View four more weeks →';
   $('todayButton').hidden = start === initialWeekStart();
   if (!state.loaded.has(state.activeGroup)) {
-    $('scheduleContent').innerHTML = '<div class="empty-group"><h3>Loading the calendar…</h3><p>Getting the schedule ready.</p></div>';
+    const message = state.error || state.groupErrors.has(state.activeGroup)
+      ? 'Calendar unavailable' : 'Loading the calendar…';
+    $('scheduleContent').innerHTML = `<div class="empty-group"><h3>${message}</h3></div>`;
     $('loadMoreButton').hidden = true;
     return;
   }
@@ -257,9 +296,6 @@ function renderSchedule() {
       rows.push(`<tr class="day-header-row"><td colspan="${n + 3}">${dateFormat(date, DATE_LONG)}${date === today ? ' • Today' : ''}</td></tr>`);
       for (const [index, slot] of slotsFor(date).entries()) {
         const availableCount = countFor(data, date, slot);
-        const all = availableCount === n;
-        const highlighted = availableCount >= thresholdFor(data.members);
-        const countClass = all ? 'all' : highlighted ? 'three' : '';
         rows.push(`<tr class="${index === 0 ? 'start-day' : ''}" data-row="${date}|${slot}">
           <td class="date-cell">${index === 0 ? `${dateFormat(date, DATE_FULL)}${date === today ? '<span class="today-label">Today</span>' : ''}` : ''}</td>
           <td class="time-cell">${slot}</td>
@@ -267,10 +303,10 @@ function renderSchedule() {
             const key = markKey(date, slot, name);
             const marked = Boolean(data.marks[key]);
             const pending = state.pending.has(`${state.activeGroup}:${key}`);
-            const aria = `${marked ? 'Remove' : 'Mark'} ${name}'s availability for ${dateFormat(date, DATE_LONG)}, ${slot}`;
-            return `<td><button type="button" class="mark-button ${marked ? 'is-marked' : ''} ${pending ? 'is-pending' : ''}" data-date="${date}" data-slot="${slot}" data-member="${escapeHTML(name)}" aria-label="${escapeHTML(aria)}" aria-pressed="${marked}" ${pending ? 'disabled' : ''}>${marked ? 'X' : '&nbsp;'}</button></td>`;
+            const label = `${name}'s availability for ${dateFormat(date, DATE_LONG)}, ${slot}`;
+            return `<td><button type="button" class="mark-button ${marked ? 'is-marked' : ''} ${pending ? 'is-pending' : ''}" data-date="${date}" data-slot="${slot}" data-member="${escapeHTML(name)}" aria-label="${escapeHTML(label)}" aria-pressed="${marked}" aria-disabled="${pending}">${marked ? 'X' : '&nbsp;'}</button></td>`;
           }).join('')}
-          <td><span class="count-pill ${countClass}" aria-label="${availableCount} of ${n} available">${availableCount}/${n}</span></td>
+          <td><span class="count-pill ${countClass(availableCount, data.members)}" aria-label="${availableCount} of ${n} available">${availableCount}/${n}</span></td>
         </tr>`);
       }
     }
@@ -285,12 +321,46 @@ function renderSchedule() {
   $('scheduleContent').innerHTML = weeks.join('');
 }
 
+function updateScheduleRow(rowKey) {
+  const row = document.querySelector(`#scheduleContent [data-row="${CSS.escape(rowKey)}"]`);
+  if (!row) return;
+  const group = state.activeGroup;
+  const data = getData();
+  const [date, slot] = rowKey.split('|');
+  for (const button of row.querySelectorAll('.mark-button')) {
+    const key = markKey(date, slot, button.dataset.member);
+    const marked = Boolean(data.marks[key]);
+    const pending = state.pending.has(`${group}:${key}`);
+    if (button.getAttribute('aria-pressed') !== String(marked)) {
+      button.setAttribute('aria-pressed', marked);
+      button.classList.toggle('is-marked', marked);
+      button.textContent = marked ? 'X' : '\u00a0';
+    }
+    if (button.getAttribute('aria-disabled') !== String(pending)) {
+      button.setAttribute('aria-disabled', pending);
+      button.classList.toggle('is-pending', pending);
+    }
+  }
+  const pill = row.querySelector('.count-pill');
+  const count = countFor(data, date, slot);
+  const total = data.members.length;
+  const label = `${count} of ${total} available`;
+  if (pill.getAttribute('aria-label') !== label) {
+    pill.setAttribute('aria-label', label);
+    pill.className = `count-pill ${countClass(count, data.members)}`;
+    pill.textContent = `${count}/${total}`;
+  }
+}
+
 function renderStatus() {
   if (state.mode === 'error') return updateStatus('Unavailable', true);
   if (state.mode === 'checking') return updateStatus('Loading…');
   if (state.mode === 'local') return updateStatus('Saved on this device');
   if (state.pending.size > 0) return updateStatus('Saving…');
-  if (state.mode === 'cloud') return updateStatus('Synced with your group');
+  const request = state.groupRequests.get(state.activeGroup);
+  if (request && (!request.quiet || !state.loaded.has(state.activeGroup))) return updateStatus('Syncing…');
+  if (state.groupErrors.has(state.activeGroup)) return updateStatus('Sync unavailable', true);
+  if (state.mode === 'cloud' && state.loaded.has(state.activeGroup)) return updateStatus('Synced with your group');
   updateStatus('Loading…');
 }
 function updateStatus(message, error = false) {
@@ -306,6 +376,7 @@ async function toggleMark(button) {
   const data = state.groups[group];
   if (!data.members.includes(member)) return;
   const key = markKey(date, slot, member);
+  const rowKey = `${date}|${slot}`;
   const pendingKey = `${group}:${key}`;
   if (state.pending.has(pendingKey)) return;
   const previous = Boolean(data.marks[key]);
@@ -314,23 +385,24 @@ async function toggleMark(button) {
   else delete data.marks[key];
   if (state.mode === 'local') {
     saveLocal(group);
-    renderSummary(); renderSchedule(); renderStatus();
+    renderSummary(); updateScheduleRow(rowKey);
     return;
   }
   state.pending.set(pendingKey, newValue);
-  renderSummary(); renderSchedule(); renderStatus();
+  renderSummary(); updateScheduleRow(rowKey); renderStatus();
   try {
     await post('/api/mark', { group, date, slot, member, available: newValue });
-    state.pending.delete(pendingKey);
-    if (group === state.activeGroup) renderStatus();
-    await loadGroup(group, true);
   } catch (error) {
-    state.pending.delete(pendingKey);
     if (previous) state.groups[group].marks[key] = true;
     else delete state.groups[group].marks[key];
     showToast(error.message || 'Could not save your X. Please retry.');
-    render();
+    if (group === state.activeGroup) renderSummary();
+    return;
+  } finally {
+    state.pending.delete(pendingKey);
+    if (group === state.activeGroup) { updateScheduleRow(rowKey); renderStatus(); }
   }
+  await loadGroup(group, true);
 }
 
 async function changeGroup(group) {
@@ -390,12 +462,13 @@ async function addPerson(event) {
   $('addPersonButton').disabled = true;
   try {
     if (state.mode === 'cloud') {
-      state.groups[group] = await post('/api/member', { group, name, action: 'add' });
+      await post('/api/member', { group, name, action: 'add' });
+      await loadGroup(group, true);
     } else if (state.mode === 'local') {
       data.members.push(name); saveLocal(group);
+      render();
     } else throw new Error('Not connected.');
     $('newPerson').value = '';
-    render();
     showToast(`${name} added to ${GROUPS[group].label}.`);
   } catch (error) { $('peopleError').textContent = error.message; }
   finally { $('addPersonButton').disabled = false; }
@@ -406,18 +479,23 @@ async function removePerson(button) {
   if (!window.confirm(`Remove ${name} from ${GROUPS[group].label}? Their X marks will also be deleted.`)) return;
   try {
     if (state.mode === 'cloud') {
-      state.groups[group] = await post('/api/member', { group, name, action: 'remove' });
+      await post('/api/member', { group, name, action: 'remove' });
+      await loadGroup(group, true);
     } else if (state.mode === 'local') {
       const data = state.groups[group];
       data.members = data.members.filter(member => member !== name);
       for (const key of Object.keys(data.marks)) if (key.endsWith(`|${name}`)) delete data.marks[key];
       saveLocal(group);
+      render();
     } else throw new Error('Not connected.');
-    render();
     showToast(`${name} removed.`);
   } catch (error) { $('peopleError').textContent = error.message; }
 }
 function bindControls() {
+  $('retryButton').addEventListener('click', () => {
+    if (state.mode === 'error') connect();
+    else if (state.mode === 'cloud' && !state.groupRequests.has(state.activeGroup)) loadGroup(state.activeGroup);
+  });
   $('groupNav').addEventListener('click', (event) => {
     const tab = event.target.closest('[data-group]');
     if (tab) changeGroup(tab.dataset.group);
@@ -445,11 +523,12 @@ function bindControls() {
     const url = new URL(location.href);
     if (state.activeGroup === 'small-group') url.searchParams.delete('group');
     else url.searchParams.set('group', state.activeGroup);
+    const accessNote = state.mode === 'local' ? 'Preview changes stay on this device.' : 'Enter the shared passphrase if prompted. Access includes editing all three groups.';
     try {
       await navigator.clipboard.writeText(url.toString());
-      showToast('Link copied! Anyone with the link can view and edit all three groups.');
+      showToast(`Group link copied. ${accessNote}`);
     } catch {
-      window.prompt('Copy this link:', url.toString());
+      window.prompt(`Copy this group link. ${accessNote}`, url.toString());
     }
   });
   $('peopleButton').addEventListener('click', openPeople);

@@ -45,7 +45,7 @@
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M13 5h6v14H5v-6"/><path d="M13 3h8v8M21 3 10 14"/></svg>
             <span class="action-label">Share</span>
           </button>
-          <button id="peopleButton" type="button" class="action-btn primary">
+          <button id="peopleButton" type="button" class="action-btn primary" aria-label="People">
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M16 18v-1a4 4 0 0 0-4-4H7a4 4 0 0 0-4 4v1"/><circle cx="9.5" cy="7" r="3"/><path d="M19 9v7M15.5 12.5h7"/></svg>
             <span class="action-label">People</span>
           </button>
@@ -70,7 +70,10 @@
         <span class="notice-icon" aria-hidden="true">i</span>
         <span><strong>Preview mode</strong> &mdash; your X marks are saved on this device only. Connect shared storage in Vercel before inviting others.</span>
       </div>
-      <div id="errorNotice" class="notice notice-error" role="alert" hidden></div>
+      <div id="errorNotice" class="notice notice-error" hidden>
+        <span id="errorMessage" role="alert"></span>
+        <button id="retryButton" type="button" class="action-btn secondary">Retry</button>
+      </div>
 
       <section class="summary-panel" aria-labelledby="summaryTitle">
         <div class="section-heading summary-heading">
@@ -124,10 +127,10 @@
     </main>
   </div>
 
-  <dialog id="peopleDialog" class="modal">
+  <dialog id="peopleDialog" class="modal" aria-labelledby="peopleDialogTitle">
     <div class="modal-body">
       <div class="modal-head"><div><div class="section-overline">MANAGE GROUP</div><h2 id="peopleDialogTitle">Your people</h2></div><button type="button" class="modal-close" id="closePeople" aria-label="Close">×</button></div>
-      <p class="modal-help">Everyone listed gets their own availability column. Anyone visiting this website can view and edit all three groups.</p>
+      <p class="modal-help">Everyone listed gets their own availability column. Anyone with access to this site can view and edit all three groups.</p>
       <div id="memberList" class="member-list"></div>
       <form id="addPersonForm" class="add-person-form">
         <label for="newPerson">Add someone to this group</label>

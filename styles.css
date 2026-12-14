@@ -65,6 +65,7 @@ h1 em { font-weight:760; font-style:normal; color:#4f876a; }
 .notice strong { color:#6c5121; }
 .notice-icon { background:#f4e3b1; display:grid; place-items:center; border-radius:100px; font-weight:800; flex-shrink:0; width:21px; height:21px; }
 .notice-error { background:#fff1f1; color:#92403e; border-color:#f4c9c9; }
+.notice-error .action-btn { flex-shrink:0; margin-left:auto; }
 .summary-panel { background:var(--paper); border-radius:var(--radius); box-shadow:var(--shadow); border:1px solid var(--stroke); padding:27px 29px 24px; margin-bottom:42px; overflow:hidden; }
 .section-heading { display:flex; justify-content:space-between; align-items:end; gap:16px; }
 .section-overline { margin-bottom:9px; font-size:10px; }
@@ -139,7 +140,7 @@ h2 { font-size:24px; letter-spacing:-.75px; line-height:1.22; margin-bottom:10px
 .mark-button.is-marked { background:#d4ebda; color:#2f7047; border-color:#acd9b9; }
 .mark-button.is-marked:hover { background:#c6e3ce; }
 .mark-button.is-pending { opacity:.58; cursor:progress; }
-.mark-button:active:not(:disabled) { transform:scale(.94); }
+.mark-button:active:not([aria-disabled="true"]) { transform:scale(.94); }
 .count-pill { display:inline-block; min-width:39px; font-size:10px; font-weight:820; border-radius:7px; padding:7px 6px; color:#9eaa9c; background:#f6f7f5; }
 .count-pill.three { background:var(--yellow-soft); color:#97691d; }
 .count-pill.all { background:var(--green-soft); color:#277247; }
